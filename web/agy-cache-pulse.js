@@ -56,7 +56,7 @@
           'Включает автопрогрев по умолчанию во всех новых чатах.\nЕсли выключено — AUTO нужно включать вручную в каждом чате.',
         ctxMeter: 'Счётчик ходов в чате',
         ctxMeterHint:
-          'Показывает в начале каждого ответа агента занятый контекст и кэш (0 токенов, кэш не ломает).\nПример: → 142K / 512K (28%) · кэш 98%',
+          'Показывает в начале каждого ответа агента занятый контекст и кэш (0 токенов, кэш не ломает).\nПример: ✦ 142K / 512K (28%) · кэш 98%',
         cold: 'истёк',
         noComposer: 'нет поля ввода',
         agentBusy: 'агент занят',
@@ -97,7 +97,7 @@
           'Enables auto-warm by default in every new chat.\nWhen off, toggle AUTO individually per chat.',
         ctxMeter: 'Turn meter in chat',
         ctxMeterHint:
-          'Shows context usage and cache hit rate above each agent reply (0 tokens, never breaks cache).\nExample: → 142K / 512K (28%) · cache 98%',
+          'Shows context usage and cache hit rate above each agent reply (0 tokens, never breaks cache).\nExample: ✦ 142K / 512K (28%) · cache 98%',
         cold: 'expired',
         noComposer: 'composer not found',
         agentBusy: 'agent busy',

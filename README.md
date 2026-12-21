@@ -8,7 +8,7 @@
 
 Two tools in one lightweight package for **Google Antigravity** (Python stdlib, zero dependencies):
 
-1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py`) — works anywhere in 30 seconds (IDE, CLI, Remote Control, Hub):** displays `→ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.**
+1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py`) — works anywhere in 30 seconds (IDE, CLI, Remote Control, Hub):** displays `✦ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.**
 2. **Full Self-Hosted Web Hub (`agy --hub` + Nginx/Proxy):** native prompt-cache TTL countdown & auto-warmer injected directly into Antigravity's chat header (Desktop + Mobile/PWA, no Tampermonkey), synced with real server-side `transcript.jsonl`.
 
 > **Tested on:** Ubuntu `26.04 LTS` · `agy` CLI `1.6.1` / Server `2.42.0`.
@@ -43,7 +43,7 @@ Things that **don't** work cleanly:
   - `≥ 10:00` — muted `expired` (when `AUTO` is `OFF`, header shows muted `AGY Cache Pulse` while real TTL keeps ticking inside the menu)
 - **Real server-side sync (`/pulse/<uuid>`):** reads `transcript.jsonl` on the host to show exact cache age, context usage (`220K / 512K (43%)`), and cache hit rate (`99%`).
 - **Smart auto-warmer (`AUTO` / `OFF`):** enabled by default for new chats (`AUTO in new chats`), starts warming only once context crosses **80K** (`81,920` tokens, configurable as `80` or `80000`) to avoid wasting pings on quick throwaway chats. Pauses automatically when you have a draft or the agent is busy, ignores voice dictation controls, and never auto-warms already-expired sessions.
-- **Optional 0-token turn meter above every agent reply (`hooks/ctx_meter.py`):** a `PreInvocation` hook that displays a compact line directly above each agent response — e.g. `→ 220K / 512K (43%) · cache 99%` (plus `⚠️ cache drop` if cache drops >50% from the previous turn). Uses UI-only `metadata.user_markdown` (**0 tokens added**, **never breaks the cache**) and can be toggled on/off live from the Pulse settings menu.
+- **Optional 0-token turn meter above every agent reply (`hooks/ctx_meter.py`):** a `PreInvocation` hook that displays a compact line directly above each agent response — e.g. `✦ 220K / 512K (43%) · cache 99%` (plus `⚠️ cache drop` if cache drops >50% from the previous turn). Uses UI-only `metadata.user_markdown` (**0 tokens added**, **never breaks the cache**) and can be toggled on/off live from the Pulse settings menu.
 - **Automatic `#t=<token>` login after reboots:** `agy-hub-run` exchanges the bootstrap token once on startup and injects `sessionToken` behind your reverse proxy auth — no manual `#t=` URL pasting after server restarts.
 - **Auto i18n:** automatically switches between English and Russian based on `navigator.language`.
 
@@ -86,7 +86,7 @@ curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hook
 Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (`"command": "python3 -I ~/.gemini/config/ctx_meter.py"`). Above every agent reply you will immediately see:
 
 ```text
-→ 220K / 512K (43%) · cache 99%
+✦ 220K / 512K (43%) · cache 99%
 ```
 
 - Adds **0 tokens** to the model prompt and **never breaks the prompt cache** (`metadata.user_markdown`).

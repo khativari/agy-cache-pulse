@@ -6,7 +6,7 @@ Adds ZERO tokens to model context and never breaks the prompt cache
 
 Features:
 1. Per-turn neutral line (`invocationNum == 0`):
-   `→ 105K / 512K (21%) · cache 98%`
+   `✦ 105K / 512K (21%) · cache 98%`
 2. On-demand `/ctx` command (guarded by `last_user_step` so background wakeups
    never re-trigger it).
 3. One-time 75% context reminder (auto-resets below 70%).
@@ -188,7 +188,7 @@ def evaluate(payload: dict) -> dict:
             if last_user_step is not None:
                 state["last_cmd_step"] = last_user_step
                 save_state(st_path, state)
-            msg = "→ **Контекст:** первый ход сессии." if IS_RU else "→ **Context:** first turn of session."
+            msg = "✦ **Контекст:** первый ход сессии." if IS_RU else "✦ **Context:** first turn of session."
             return manual_reply(msg)
         return {}
 
@@ -203,14 +203,14 @@ def evaluate(payload: dict) -> dict:
         if last_user_step is not None:
             state["last_cmd_step"] = last_user_step
             save_state(st_path, state)
-        prefix = "→ **Контекст:**" if IS_RU else "→ **Context:**"
+        prefix = "✦ **Контекст:**" if IS_RU else "✦ **Context:**"
         msg = f"{prefix} {fmt_k(used)} / {fmt_k(limit)} ({pct:.0f}%) · {cache_lbl} {cache_pct}%" + (
             f" · `{model}`" if model else ""
         )
         return manual_reply(msg)
 
     state_dirty = False
-    lines = [f"→ {fmt_k(used)} / {fmt_k(limit)} ({pct:.0f}%) · {cache_lbl} {cache_pct}%"]
+    lines = [f"✦ {fmt_k(used)} / {fmt_k(limit)} ({pct:.0f}%) · {cache_lbl} {cache_pct}%"]
 
     # Cache drop alert: only when previous turn already had a warm cache (>=10K),
     # so turn 1 never triggers a false alarm regardless of system prompt size.
@@ -227,9 +227,9 @@ def evaluate(payload: dict) -> dict:
         state["notified_75"] = True
         state_dirty = True
         warn = (
-            f"→ Порог 75% пройден ({pct:.0f}%) — можно сделать `/compact` или новый чат до автокомпакции."
+            f"✦ Порог 75% пройден ({pct:.0f}%) — можно сделать `/compact` или новый чат до автокомпакции."
             if IS_RU
-            else f"→ 75% context threshold reached ({pct:.0f}%) — consider `/compact` or a fresh chat."
+            else f"✦ 75% context threshold reached ({pct:.0f}%) — consider `/compact` or a fresh chat."
         )
         lines.append(warn)
 

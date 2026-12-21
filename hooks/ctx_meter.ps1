@@ -86,7 +86,7 @@ $cachePct = if ($used -gt 0) { [Math]::Round(($cache / [double]$used) * 100.0) }
 $cacheLbl = if ($isRu) { "кэш" } else { "cache" }
 
 $lines = New-Object System.Collections.Generic.List[string]
-$lines.Add("→ $(Format-K $used) / $(Format-K $limit) ($pct%) · $cacheLbl $cachePct%")
+$lines.Add("✦ $(Format-K $used) / $(Format-K $limit) ($pct%) · $cacheLbl $cachePct%")
 
 if ($null -ne $prevCache -and $prevCache -ge 10000 -and ($cache -eq 0 -or $cache -lt ($prevCache * 0.5))) {
     $lines.Add("⚠️ cache drop $(Format-K $prevCache)→$(Format-K $cache)")
