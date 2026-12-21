@@ -65,6 +65,7 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
     path = Path(transcript_path)
     if not path.is_file():
         return None, None
+    prev_cache: int | None = None
     last: dict | None = None
     last_user_step: int | None = None
     try:
@@ -82,6 +83,8 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
                     if step is not None:
                         last_user_step = int(step)
                 elif kind == "PLANNER_RESPONSE" and "input_tokens" in obj:
+                    if last is not None:
+                        prev_cache = int(last.get("cache_read_tokens") or 0)
                     last = obj
     except OSError:
         return None, None
@@ -96,6 +99,7 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
             "used": used,
             "input_tokens": inp,
             "cache_read_tokens": cache,
+            "prev_cache": prev_cache,
             "model": model,
         },
         last_user_step,
@@ -207,6 +211,13 @@ def evaluate(payload: dict) -> dict:
 
     state_dirty = False
     lines = [f"→ {fmt_k(used)} / {fmt_k(limit)} ({pct:.0f}%) · {cache_lbl} {cache_pct}%"]
+
+    # Cache drop alert: only when previous turn already had a warm cache (>=10K),
+    # so turn 1 never triggers a false alarm regardless of system prompt size.
+    prev_cache = usage.get("prev_cache")
+    cur_cache = usage["cache_read_tokens"]
+    if prev_cache is not None and prev_cache >= 10_000 and (cur_cache == 0 or cur_cache < prev_cache * 0.5):
+        lines.append(f"⚠️ cache drop {fmt_k(prev_cache)}→{fmt_k(cur_cache)}")
 
     notified = bool(state.get("notified_75"))
     if pct < RESET_PCT and notified:

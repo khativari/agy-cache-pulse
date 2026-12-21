@@ -481,7 +481,9 @@
     st.statusNote = '';
     persistState(key, st);
     render();
-    setTimeout(() => pollServerPulse(true), 4000);
+    setTimeout(() => pollServerPulse(true), 2000);
+    setTimeout(() => pollServerPulse(true), 5000);
+    setTimeout(() => pollServerPulse(true), 9000);
   }
 
   document.addEventListener(
