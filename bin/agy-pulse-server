@@ -29,12 +29,92 @@ TOKEN_FILE = Path(
     os.environ.get("AGY_HUB_TOKEN_FILE", str(HOME / ".local" / "state" / "agy-hub" / "session.token"))
 )
 CTX_OFF_FILE = Path(os.environ.get("AGY_CTX_OFF_FILE", str(HOME / ".gemini" / "config" / "ctx-meter-off")))
+PULSE_CFG_FILE = Path(
+    os.environ.get("AGY_PULSE_CONFIG_FILE", str(HOME / ".gemini" / "config" / "pulse-config.json"))
+)
+DEFAULT_PULSE_CFG = {
+    "intervalSec": 290,
+    "maxTicks": 4,
+    "minTokens": 80 * 1024,
+    "autoDefault": True,
+}
+_CFG_LOCK = threading.Lock()
 
+UUID_ONLY_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 UUID_RE = re.compile(r"^/pulse/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
 CLAIM_RE = re.compile(r"^/pulse/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/claim$", re.I)
 CLAIM_COOLDOWN_S = 45.0
 _CLAIM_LOCK = threading.Lock()
 _CLAIMS: dict[str, float] = {}
+
+
+def _sanitize_cfg(raw: dict | None) -> dict:
+    src = raw if isinstance(raw, dict) else {}
+    def _int(key: str, lo: int, hi: int, default: int) -> int:
+        try:
+            v = int(src.get(key, default))
+        except (TypeError, ValueError):
+            v = default
+        return max(lo, min(hi, v))
+    return {
+        "intervalSec": _int("intervalSec", 60, 600, DEFAULT_PULSE_CFG["intervalSec"]),
+        "maxTicks": _int("maxTicks", 1, 20, DEFAULT_PULSE_CFG["maxTicks"]),
+        "minTokens": _int("minTokens", 0, 512 * 1024, DEFAULT_PULSE_CFG["minTokens"]),
+        "autoDefault": bool(src.get("autoDefault", DEFAULT_PULSE_CFG["autoDefault"])),
+    }
+
+
+def load_pulse_config() -> dict:
+    with _CFG_LOCK:
+        try:
+            raw = json.loads(PULSE_CFG_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            raw = {}
+        cfg = _sanitize_cfg(raw.get("cfg") if isinstance(raw, dict) else None)
+        raw_sess = raw.get("sessions") if isinstance(raw, dict) and isinstance(raw.get("sessions"), dict) else {}
+        sessions = {
+            k.lower(): bool(v)
+            for k, v in raw_sess.items()
+            if isinstance(k, str) and UUID_ONLY_RE.match(k)
+        }
+        return {"cfg": cfg, "sessions": sessions}
+
+
+def update_pulse_config(patch: dict) -> dict:
+    with _CFG_LOCK:
+        try:
+            raw = json.loads(PULSE_CFG_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            raw = {}
+        cur_cfg = _sanitize_cfg(raw.get("cfg") if isinstance(raw, dict) else None)
+        raw_sess = raw.get("sessions") if isinstance(raw, dict) and isinstance(raw.get("sessions"), dict) else {}
+        sessions = {
+            k.lower(): bool(v)
+            for k, v in raw_sess.items()
+            if isinstance(k, str) and UUID_ONLY_RE.match(k)
+        }
+        if isinstance(patch.get("cfg"), dict):
+            merged = dict(cur_cfg)
+            merged.update(patch["cfg"])
+            cur_cfg = _sanitize_cfg(merged)
+        sess_patch = patch.get("session")
+        if isinstance(sess_patch, dict):
+            suid = str(sess_patch.get("uuid") or "").lower()
+            if UUID_ONLY_RE.match(suid) and "auto" in sess_patch:
+                sessions.pop(suid, None)
+                sessions[suid] = bool(sess_patch["auto"])
+                if len(sessions) > 200:
+                    for old_k in list(sessions.keys())[:-200]:
+                        sessions.pop(old_k, None)
+        data = {"cfg": cur_cfg, "sessions": sessions}
+        try:
+            PULSE_CFG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = PULSE_CFG_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(tmp, PULSE_CFG_FILE)
+        except OSError:
+            pass
+        return data
 
 
 def try_claim_keepalive(uuid: str) -> bool:
@@ -101,16 +181,24 @@ def read_pulse(uuid_str: str) -> dict:
 
     last_resp: dict | None = None
     last_event_ms: int | None = None
+    consecutive_keepalives = 0
     try:
         with tpath.open("r", encoding="utf-8", errors="replace") as f:
             for line in f:
-                if '"PLANNER_RESPONSE"' not in line:
+                if '"PLANNER_RESPONSE"' not in line and '"USER_INPUT"' not in line:
                     continue
                 try:
                     obj = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if obj.get("type") == "PLANNER_RESPONSE" and "input_tokens" in obj:
+                kind = obj.get("type")
+                if kind == "USER_INPUT":
+                    content = str(obj.get("content") or "")
+                    if "[cache-keepalive " in content:
+                        consecutive_keepalives += 1
+                    else:
+                        consecutive_keepalives = 0
+                elif kind == "PLANNER_RESPONSE" and "input_tokens" in obj:
                     last_resp = obj
                     ts_ms = parse_iso_ms(obj.get("created_at") or obj.get("timestamp"))
                     if ts_ms is not None:
@@ -136,6 +224,7 @@ def read_pulse(uuid_str: str) -> dict:
     cache_hit_pct = round((cache_read / used) * 100.0, 1) if used > 0 else 0.0
     age_sec = max(0.0, round((now_ms - last_event_ms) / 1000.0, 1))
 
+    cfg_state = load_pulse_config()
     return {
         "ok": True,
         "uuid": uuid_str,
@@ -148,6 +237,9 @@ def read_pulse(uuid_str: str) -> dict:
         "input_tokens": inp,
         "cache_read": cache_read,
         "cache_hit_pct": cache_hit_pct,
+        "consecutive_keepalives": consecutive_keepalives,
+        "cfg": cfg_state["cfg"],
+        "session_auto": cfg_state["sessions"].get(uuid_str),
         "model": model,
         "server_now_ms": now_ms,
     }
@@ -201,6 +293,15 @@ class PulseHandler(BaseHTTPRequestHandler):
             self._send(200, "application/javascript; charset=utf-8", js)
             return
 
+        if path == "/pulse/config":
+            cfg_state = load_pulse_config()
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                json.dumps({"ok": True, **cfg_state}).encode("utf-8"),
+            )
+            return
+
         m = UUID_RE.match(path)
         if m:
             data = read_pulse(m.group(1).lower())
@@ -219,6 +320,22 @@ class PulseHandler(BaseHTTPRequestHandler):
                 "application/json; charset=utf-8",
                 json.dumps({"ok": True, "claimed": claimed}).encode("utf-8"),
             )
+            return
+        if path == "/pulse/config":
+            try:
+                length = min(8192, int(self.headers.get("Content-Length") or 0))
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                patch = json.loads(raw.decode("utf-8"))
+                if not isinstance(patch, dict):
+                    raise ValueError("object expected")
+                updated = update_pulse_config(patch)
+                self._send(
+                    200,
+                    "application/json; charset=utf-8",
+                    json.dumps({"ok": True, **updated}).encode("utf-8"),
+                )
+            except Exception:
+                self._send(400, "application/json; charset=utf-8", b'{"ok":false,"error":"bad_request"}')
             return
         if path != "/__agy_ctx_meter":
             self._send(404, "application/json; charset=utf-8", b'{"ok":false,"error":"not_found"}')

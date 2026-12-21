@@ -225,6 +225,62 @@
     return String(tokens);
   }
 
+  function applyServerConfig(srvCfg) {
+    if (!srvCfg || typeof srvCfg !== 'object') return;
+    let changed = false;
+    const nextInt = Math.max(60, Math.min(600, parseInt(srvCfg.intervalSec, 10) || cfg.intervalSec));
+    const nextMax = Math.max(1, Math.min(20, parseInt(srvCfg.maxTicks, 10) || cfg.maxTicks));
+    const nextMin = Math.max(0, Math.min(512 * 1024, parseInt(srvCfg.minTokens, 10) || 0));
+    const nextDef = typeof srvCfg.autoDefault === 'boolean' ? srvCfg.autoDefault : cfg.autoDefault;
+    if (nextInt !== cfg.intervalSec) { cfg.intervalSec = nextInt; changed = true; }
+    if (nextMax !== cfg.maxTicks) { cfg.maxTicks = nextMax; changed = true; }
+    if (nextMin !== cfg.minTokens) { cfg.minTokens = nextMin; changed = true; }
+    if (nextDef !== cfg.autoDefault) { cfg.autoDefault = nextDef; changed = true; }
+    if (changed) {
+      saveJson(CFG_KEY, cfg);
+      if (typeof syncIntervalInputs === 'function') syncIntervalInputs();
+      if (typeof $max !== 'undefined' && $max) $max.value = String(cfg.maxTicks);
+      if (typeof syncMinCtxInput === 'function') syncMinCtxInput();
+      if (typeof $autodef !== 'undefined' && $autodef) $autodef.setChecked(!!cfg.autoDefault);
+    }
+  }
+
+  async function pushServerConfig(body) {
+    try {
+      await origFetch('/pulse/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(body),
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  async function fetchServerConfig() {
+    try {
+      const res = await origFetch('/pulse/config', {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok && data.cfg) {
+        applyServerConfig(data.cfg);
+        if (data.sessions && activeConvId && typeof data.sessions[activeConvId] === 'boolean') {
+          const st = getState(activeConvId);
+          st.auto = data.sessions[activeConvId];
+          persistState(activeConvId, st);
+        }
+        render();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   let lastPulseFetchMs = 0;
   let pulseInFlight = false;
 
@@ -251,6 +307,13 @@
         return;
       }
       const skewMs = data.server_now_ms ? Date.now() - Number(data.server_now_ms) : 0;
+      if (data.cfg) applyServerConfig(data.cfg);
+      if (typeof data.session_auto === 'boolean') {
+        st.auto = data.session_auto;
+      }
+      if (typeof data.consecutive_keepalives === 'number' && data.consecutive_keepalives >= 0) {
+        st.ticks = data.consecutive_keepalives;
+      }
       if (data.last_turn_ms) {
         const syncedMs = Number(data.last_turn_ms) + skewMs;
         st.lastActivityMs = syncedMs;
@@ -850,6 +913,7 @@
   const $autodef = makeSwitch('acp-autodef', !!cfg.autoDefault, (val) => {
     cfg.autoDefault = val;
     saveJson(CFG_KEY, cfg);
+    pushServerConfig({ cfg });
   });
   const $ctxMeter = makeSwitch('acp-ctx-meter', true, async (want) => {
     try {
@@ -874,6 +938,7 @@
     cfg.intervalSec = Math.max(60, Math.min(600, m * 60 + s));
     syncIntervalInputs();
     saveJson(CFG_KEY, cfg);
+    pushServerConfig({ cfg });
     render();
   }
 
@@ -882,6 +947,7 @@
     cfg.maxTicks = v;
     $max.value = String(v);
     saveJson(CFG_KEY, cfg);
+    pushServerConfig({ cfg });
     render();
   }
 
@@ -905,6 +971,7 @@
     cfg.minTokens = parseMinCtxRaw($minCtx.value);
     syncMinCtxInput();
     saveJson(CFG_KEY, cfg);
+    pushServerConfig({ cfg });
     render();
   }
 
@@ -918,6 +985,7 @@
       cfg.minTokens = Math.max(0, (cfg.minTokens || 0) - 10 * 1024);
       syncMinCtxInput();
       saveJson(CFG_KEY, cfg);
+      pushServerConfig({ cfg });
       render();
     });
     inc.addEventListener('click', (e) => {
@@ -925,6 +993,7 @@
       cfg.minTokens = Math.min(512 * 1024, (cfg.minTokens || 0) + 10 * 1024);
       syncMinCtxInput();
       saveJson(CFG_KEY, cfg);
+      pushServerConfig({ cfg });
       render();
     });
     return el(
@@ -1128,6 +1197,7 @@
     }
     st.statusNote = '';
     persistState(key, st);
+    if (UUID_RE.test(key)) pushServerConfig({ session: { uuid: key, auto: st.auto } });
     render();
   });
 
@@ -1362,6 +1432,7 @@
 
   syncConvId();
   ensureMounted();
+  fetchServerConfig();
   pollServerPulse(true);
   render();
   console.info(`[AGY Cache Pulse] v${VERSION} mounted`);
