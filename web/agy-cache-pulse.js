@@ -35,7 +35,7 @@
         warmHint:
           'Отправляет короткий запрос для продления жизни кэша.\nДля защиты от случайного нажатия нужно нажать 2 раза.',
         confirmWarm: 'Точно прогреть?',
-        confirmCold: 'Протух! Нажми ещё раз',
+        confirmCold: 'Кэш истёк — нажми ещё раз',
         settings: 'Настройки',
         interval: 'Интервал',
         intervalHint:
@@ -57,7 +57,7 @@
         ctxMeter: 'Счётчик ходов в чате',
         ctxMeterHint:
           'Показывает в начале каждого ответа агента занятый контекст и кэш (0 токенов, кэш не ломает).\nПример: → 142K / 512K (28%) · кэш 98%',
-        cold: 'протух',
+        cold: 'истёк',
         noComposer: 'нет поля ввода',
         agentBusy: 'агент занят',
         draftPaused: 'черновик — пауза',
@@ -76,7 +76,7 @@
         warmHint:
           'Sends a short keepalive ping to extend cache TTL.\nRequires 2 clicks/taps to prevent accidental triggers.',
         confirmWarm: 'Confirm warm?',
-        confirmCold: 'Cache cold — tap again',
+        confirmCold: 'Cache expired — tap again',
         settings: 'Settings',
         interval: 'Interval',
         intervalHint:
@@ -98,7 +98,7 @@
         ctxMeter: 'Turn meter in chat',
         ctxMeterHint:
           'Shows context usage and cache hit rate above each agent reply (0 tokens, never breaks cache).\nExample: → 142K / 512K (28%) · cache 98%',
-        cold: 'cold',
+        cold: 'expired',
         noComposer: 'composer not found',
         agentBusy: 'agent busy',
         draftPaused: 'draft — paused',
@@ -1228,8 +1228,18 @@
       $statNote.style.display = 'none';
     }
 
-    const isCold = st.expired || remSec <= 0;
-    $statTtl.textContent = isCold ? T.cold : fmtSec(remSec);
+    const HARD_EXPIRY_SEC = Math.max(600, cfg.intervalSec + 60); // 10 min total
+    const isOvertime = elapsedSec >= cfg.intervalSec && elapsedSec < HARD_EXPIRY_SEC;
+    const isHardExpired = elapsedSec >= HARD_EXPIRY_SEC;
+    const overSec = Math.max(0, Math.floor(elapsedSec - cfg.intervalSec));
+
+    if (isHardExpired) {
+      $statTtl.textContent = T.cold;
+    } else if (isOvertime) {
+      $statTtl.textContent = `+${fmtSec(overSec)}`;
+    } else {
+      $statTtl.textContent = fmtSec(remSec);
+    }
 
     $trigger.classList.remove('acp-warn', 'acp-crit', 'acp-cold');
     if (!st.auto) {
@@ -1239,16 +1249,22 @@
       return;
     }
 
-    // Wait for /pulse/<uuid> before revealing the live timer (prevents fake 4:50 -> cold flash)
+    // Wait for /pulse/<uuid> before revealing the live timer (prevents fake 4:50 -> expired flash)
     if (activeConvId && UUID_RE.test(activeConvId) && !st.serverChecked) {
       $trigger.style.visibility = 'hidden';
       return;
     }
     $trigger.style.visibility = '';
 
-    if (isCold) {
+    if (isHardExpired) {
       $time.textContent = T.cold;
       $trigger.classList.add('acp-cold');
+      return;
+    }
+
+    if (isOvertime) {
+      $time.textContent = `+${fmtSec(overSec)}`;
+      $trigger.classList.add('acp-crit');
       return;
     }
 

@@ -5,7 +5,8 @@ Two tools in one lightweight package for **Google Antigravity** (Python stdlib, 
 1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py`) — works anywhere in 30 seconds (IDE, CLI, Remote Control, Hub):** displays `→ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.**
 2. **Full Self-Hosted Web Hub (`agy --hub` + Nginx/Proxy):** native prompt-cache TTL countdown & auto-warmer injected directly into Antigravity's chat header (Desktop + Mobile/PWA, no Tampermonkey), synced with real server-side `transcript.jsonl`.
 
-> **Tested on:** `agy` CLI `1.6.1` / Server `2.42.0`.
+> **Tested on:** Ubuntu `26.04 LTS` · `agy` CLI `1.6.1` / Server `2.42.0`.
+> **Other platforms:** [macOS notes](./README.macos.md) · [Windows notes](./README.windows.md)
 > **Trade-offs & scope:**
 > - **Idle TTL only:** Cache Pulse prevents idle cache expiration (>5 min). It cannot prevent occasional server-side resets caused by Google backend replica hopping.
 > - **Native Google PWA push notifications (FCM):** not available on a custom domain in `--hub` mode (Web Push subscriptions are cryptographically tied to `antigravity.google.com` + Google's Remote Control relay). For mobile alerts on self-hosted `--hub`, use an Antigravity `Stop` hook with Telegram, [ntfy.sh](https://ntfy.sh), or Discord.
@@ -32,7 +33,8 @@ Things that **don't** work cleanly:
   - `> 1:30` left — matches session title color
   - `≤ 1:30` left — amber warning
   - `< 40s` left — coral alert
-  - expired — muted `cold`
+  - `4:50 – 10:00` (overtime grey zone) — coral count-up (`+0:01`, `+1:25`…) so you know how far past the 5m guarantee you are
+  - `≥ 10:00` — muted `expired` (when `AUTO` is `OFF`, header shows muted `AGY Cache Pulse` while real TTL keeps ticking inside the menu)
 - **Real server-side sync (`/pulse/<uuid>`):** reads `transcript.jsonl` on the host to show exact cache age, context usage (`220K / 512K (43%)`), and cache hit rate (`99%`).
 - **Smart auto-warmer (`AUTO` / `OFF`):** enabled by default for new chats (`AUTO in new chats`), starts warming only once context crosses **80K** (`81,920` tokens, configurable as `80` or `80000`) to avoid wasting pings on quick throwaway chats. Pauses automatically when you have a draft or the agent is busy, and ignores voice dictation controls.
 
@@ -66,21 +68,14 @@ Reverse Proxy (sub_filter / script injection)
 ## Quick Start
 
 ### Option A: Just the 0-Token Turn Meter (30 seconds, no VPS needed)
-Works in Antigravity IDE, CLI, `remote-control`, and `agy --hub` on **Linux, macOS, and Windows** (Python 3 stdlib only, zero external packages):
+Works in Antigravity IDE, CLI, `remote-control`, and `agy --hub` (Python 3 stdlib, zero external packages; for Windows zero-dependency PowerShell see [README.windows.md](./README.windows.md), for macOS see [README.macos.md](./README.macos.md)):
 
-**Linux / macOS:**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hooks/ctx_meter.py \
   -o ~/.gemini/config/ctx_meter.py
 ```
 
-**Windows (PowerShell):**
-```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hooks/ctx_meter.py `
-  -OutFile "$env:USERPROFILE\.gemini\config\ctx_meter.py"
-```
-
-Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (on Linux/macOS: `"command": "python3 -I ~/.gemini/config/ctx_meter.py"`; on Windows: `"command": "py -3 -I %USERPROFILE%\\.gemini\\config\\ctx_meter.py"`). Above every agent reply you will immediately see:
+Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (`"command": "python3 -I ~/.gemini/config/ctx_meter.py"`). Above every agent reply you will immediately see:
 
 ```text
 → 220K / 512K (43%) · cache 99%
