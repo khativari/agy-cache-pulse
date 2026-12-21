@@ -6,14 +6,11 @@
   </picture>
 </p>
 
-Two tools in one lightweight package for **Google Antigravity** (Python stdlib, zero dependencies):
+Self-hosted **Google Antigravity (`agy --hub`)** stack with a native prompt-cache TTL countdown, smart auto-warmer, and 0-token turn meter (Python 3 stdlib, zero external dependencies).
 
-1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py` / `hooks/ctx_meter.ps1`) — works in 30 seconds across Linux, macOS, and Windows (Web UI: `agy --hub`, Remote Control, and Desktop/IDE):** displays `✦ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.** *(Terminal TUI does not render `metadata.user_markdown`.)*
-2. **Full Self-Hosted Web Hub (`agy --hub` + Nginx/Proxy):** native prompt-cache TTL countdown & auto-warmer injected directly into Antigravity's chat header (Desktop + Mobile/PWA, no Tampermonkey), synced with real server-side `transcript.jsonl`.
-
-> **Tested on:** Ubuntu `26.04 LTS` · `agy` CLI `1.6.1` / Server `2.42.0`.
-> **Other platforms:** [macOS notes](./README.macos.md) · [Windows notes](./README.windows.md)
+> **Tested on:** Ubuntu `26.04 LTS` · `agy` CLI `1.6.1` / Server `2.42.0` (`agy --hub` Web UI on Desktop & Android/PWA).
 > **Trade-offs & scope:**
+> - **`agy --hub` Web UI only:** built and verified for self-hosted `agy --hub` behind a reverse proxy. Terminal TUI (`agy`) does not render `metadata.user_markdown`, and Desktop/IDE is not tested.
 > - **Idle TTL only:** Cache Pulse prevents idle cache expiration (>5 min). It cannot prevent occasional server-side resets caused by Google backend replica hopping.
 > - **Native Google PWA push notifications (FCM):** not available on a custom domain in `--hub` mode (Web Push subscriptions are cryptographically tied to `antigravity.google.com` + Google's Remote Control relay). For mobile alerts on self-hosted `--hub`, use an Antigravity `Stop` hook with Telegram, [ntfy.sh](https://ntfy.sh), or Discord.
 
@@ -74,37 +71,14 @@ Reverse Proxy (sub_filter / script injection)
 
 ## Quick Start
 
-### Option A: Just the 0-Token Turn Meter (30 seconds, no VPS needed)
-Works in Antigravity Web UI (`agy --hub`, Remote Control) and Desktop/IDE (Python 3 stdlib, zero external packages; for Windows zero-dependency PowerShell see [README.windows.md](./README.windows.md), for macOS see [README.macos.md](./README.macos.md)). *Note: the terminal TUI (`agy`) executes the hook, but does not currently render `metadata.user_markdown` lines in the terminal window — open `agy --hub` in a browser or use Desktop/Remote Control to see them.*
-
-```bash
-mkdir -p ~/.gemini/config
-curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hooks/ctx_meter.py \
-  -o ~/.gemini/config/ctx_meter.py
-```
-
-Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (see [`hooks/hooks.json.example`](./hooks/hooks.json.example), using `"command": "python3 -I $HOME/.gemini/config/ctx_meter.py"`). Above every agent reply you will immediately see:
-
-```text
-✦ 220K / 512K (43%) · cache 99%
-```
-
-- Adds **0 tokens** to the model prompt and **never breaks the prompt cache** (`metadata.user_markdown`).
-- Automatically appends `⚠️ cache drop` if cache read drops >50% from the previous turn (never false-alarms on turn 1).
-- Supports `/ctx` on demand, one-time 75% context reminder, and `AGY_CTX_LANG=en|ru`.
-
----
-
-### Option B: Full Self-Hosted Stack (`agy --hub` + Native Header Timer)
-
-#### 1. Install files
+### 1. Install files
 ```bash
 git clone https://github.com/khativari/agy-cache-pulse.git
 cd agy-cache-pulse
 sudo ./install.sh
 ```
 
-#### 2. Share your existing CLI OAuth token with `agy --hub`
+### 2. Share your existing CLI OAuth token with `agy --hub`
 `agy login` stores OAuth credentials in `~/.gemini/antigravity-cli/antigravity-oauth-token-unified`, while `agy --hub` reads `~/.gemini/jetski-standalone-oauth-token-unified`. Symlink them once so `agy --hub` signs in automatically without a headless Google OAuth callback:
 
 ```bash
@@ -112,7 +86,7 @@ ln -sfn ~/.gemini/antigravity-cli/antigravity-oauth-token-unified \
         ~/.gemini/jetski-standalone-oauth-token-unified
 ```
 
-#### 3. Enable systemd services
+### 3. Enable systemd services
 Copy and enable both units from `systemd/`:
 - User service: `systemd/agy-hub.service.example` → `~/.config/systemd/user/agy-hub.service`
   ```bash
@@ -125,7 +99,7 @@ Copy and enable both units from `systemd/`:
   sudo systemctl enable --now agy-pulse.service
   ```
 
-#### 4. Expose behind your reverse proxy & auth layer
+### 4. Expose behind your reverse proxy & auth layer
 Use `nginx/agy-hub.conf.example` (comes with standard TLS + `htpasswd` Basic Auth out of the box), or plug the same `location` rules into whatever access stack you already run:
 
 1. **Tailscale (`tailscale serve`)** — zero open ports, WireGuard mesh, easiest for personal dev servers.
@@ -139,8 +113,14 @@ Use `nginx/agy-hub.conf.example` (comes with standard TLS + `htpasswd` Basic Aut
 > - `agy --hub` rejects normal HTTP requests carrying `Connection: upgrade` with `400 Bad Request` — always use `map $http_upgrade $agy_connection_upgrade`.
 > - **Never expose `/__agy_csrf.js`, `/__agy_ctx_meter`, or `/pulse/` without authentication.**
 
-#### 5. Enable the 0-token turn meter toggle in the UI
-Add the `PreInvocation` entry from `hooks/hooks.json.example` to `~/.gemini/config/hooks.json`. You can then toggle the turn meter live from **Settings → Turn meter in chat** inside the AGY Cache Pulse menu.
+### 5. Enable the 0-token turn meter toggle in the UI
+Add the `PreInvocation` entry from [`hooks/hooks.json.example`](./hooks/hooks.json.example) to `~/.gemini/config/hooks.json`. Above every agent reply you will see:
+
+```text
+✦ 220K / 512K (43%) · cache 99%
+```
+
+You can toggle it live from **Settings → Turn meter in chat** inside the AGY Cache Pulse menu (also supports `/ctx` on demand, `⚠️ cache drop` alert, `/compact` detection, and 75% context reminder).
 
 ---
 
@@ -154,8 +134,8 @@ Add the `PreInvocation` entry from `hooks/hooks.json.example` to `~/.gemini/conf
 | `AGY_PULSE_HOST` / `AGY_PULSE_PORT` | `127.0.0.1` / `4401` | `agy-pulse-server` |
 | `AGY_BRAIN_DIR` | `~/.gemini/antigravity-cli/brain` | `agy-pulse-server` |
 | `AGY_HUB_TOKEN_FILE` | `~/.local/state/agy-hub/session.token` | `agy-pulse-server` |
-| `AGY_CTX_OFF_FILE` | `~/.gemini/config/ctx-meter-off` | `agy-pulse-server`, `ctx_meter.{py,ps1}` |
-| `AGY_CTX_LANG` | `en` (`en` \| `ru`) | `ctx_meter.{py,ps1}` |
+| `AGY_CTX_OFF_FILE` | `~/.gemini/config/ctx-meter-off` | `agy-pulse-server`, `ctx_meter.py` |
+| `AGY_CTX_LANG` | `en` (`en` \| `ru`) | `ctx_meter.py` |
 
 ---
 
