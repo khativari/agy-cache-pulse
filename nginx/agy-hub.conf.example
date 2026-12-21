@@ -1,0 +1,90 @@
+# Self-hosted Google Antigravity (`agy --hub` on 127.0.0.1:4400) behind Nginx + Basic Auth.
+# Replace `your-domain.example.com`, TLS paths, and `/etc/nginx/.agy-hub.htpasswd`.
+
+map $http_upgrade $agy_connection_upgrade {
+    default upgrade;
+    ''      "";
+}
+
+server {
+    listen 443 ssl;
+    server_name your-domain.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/your-domain.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-domain.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:2m;
+
+    client_max_body_size 30m;
+
+    auth_basic "Antigravity Hub";
+    auth_basic_user_file /etc/nginx/.agy-hub.htpasswd;
+
+    location = /__authguard.js {
+        alias /usr/local/share/agy-cache-pulse/authguard.js;
+        default_type application/javascript;
+        add_header Cache-Control "no-store" always;
+        limit_except GET HEAD { deny all; }
+    }
+
+    location = /__agy_pulse.js {
+        alias /usr/local/share/agy-cache-pulse/agy-cache-pulse.js;
+        default_type application/javascript;
+        add_header Cache-Control "no-store" always;
+        limit_except GET HEAD { deny all; }
+    }
+
+    location = /__agy_csrf.js {
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://127.0.0.1:4401;
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:4401;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /__agy_health {
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://127.0.0.1:4401;
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:4401;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /__agy_ctx_meter {
+        limit_except GET HEAD POST { deny all; }
+        proxy_pass http://127.0.0.1:4401;
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:4401;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location ^~ /pulse/ {
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://127.0.0.1:4401;
+        proxy_http_version 1.1;
+        proxy_set_header Host 127.0.0.1:4401;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:4400;
+        proxy_http_version 1.1;
+        proxy_set_header Host localhost:4400;
+        proxy_set_header Origin "http://localhost:4400";
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $agy_connection_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+
+        # Inject session token before main.js and UI scripts before </body>
+        proxy_set_header Accept-Encoding "";
+        sub_filter_once on;
+        sub_filter '<meta charset="UTF-8" />' '<script src="/__agy_csrf.js"></script><meta charset="UTF-8" />';
+        sub_filter '</body>' '<script src="/__authguard.js" defer></script><script src="/__agy_pulse.js" defer></script></body>';
+    }
+}

@@ -1,0 +1,28 @@
+# /etc/systemd/system/agy-pulse.service
+# Replace <USER> with the Linux user running `agy --hub`.
+[Unit]
+Description=AGY Cache Pulse & CSRF Sidecar (127.0.0.1:4401)
+After=network.target
+
+[Service]
+Type=simple
+User=<USER>
+Group=<USER>
+UMask=0077
+ExecStart=/usr/bin/python3 -I /usr/local/bin/agy-pulse-server
+Restart=always
+RestartSec=2
+MemoryHigh=48M
+MemoryMax=64M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

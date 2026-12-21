@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreInvocation": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /usr/local/share/agy-cache-pulse/ctx_meter.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

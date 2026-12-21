@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.DS_Store
+# Legacy local userscript served separately
+agy-cache-pulse.user.js

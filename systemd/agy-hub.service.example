@@ -1,0 +1,19 @@
+# ~/.config/systemd/user/agy-hub.service
+[Unit]
+Description=Antigravity Web Hub (agy --hub :4400)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/agy-hub-run
+Restart=on-failure
+RestartSec=5
+MemoryHigh=1100M
+MemoryMax=1400M
+
+[Install]
+WantedBy=default.target
