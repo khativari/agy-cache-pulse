@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +31,25 @@ TOKEN_FILE = Path(
 CTX_OFF_FILE = Path(os.environ.get("AGY_CTX_OFF_FILE", str(HOME / ".gemini" / "config" / "ctx-meter-off")))
 
 UUID_RE = re.compile(r"^/pulse/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
+CLAIM_RE = re.compile(r"^/pulse/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/claim$", re.I)
+CLAIM_COOLDOWN_S = 45.0
+_CLAIM_LOCK = threading.Lock()
+_CLAIMS: dict[str, float] = {}
+
+
+def try_claim_keepalive(uuid: str) -> bool:
+    """Atomic cross-tab / cross-device keepalive mutex (1 claim per 45s per UUID)."""
+    now = time.monotonic()
+    with _CLAIM_LOCK:
+        if len(_CLAIMS) > 128:
+            cutoff = now - 300.0
+            for k in [k for k, v in _CLAIMS.items() if v < cutoff]:
+                _CLAIMS.pop(k, None)
+        last = _CLAIMS.get(uuid, 0.0)
+        if now - last < CLAIM_COOLDOWN_S:
+            return False
+        _CLAIMS[uuid] = now
+        return True
 
 MODEL_LIMITS = (
     ("gemini-4-neon", 512_000),
@@ -191,6 +211,15 @@ class PulseHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self.path.split("?", 1)[0]
+        cm = CLAIM_RE.match(path)
+        if cm:
+            claimed = try_claim_keepalive(cm.group(1).lower())
+            self._send(
+                200,
+                "application/json; charset=utf-8",
+                json.dumps({"ok": True, "claimed": claimed}).encode("utf-8"),
+            )
+            return
         if path != "/__agy_ctx_meter":
             self._send(404, "application/json; charset=utf-8", b'{"ok":false,"error":"not_found"}')
             return

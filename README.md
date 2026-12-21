@@ -36,7 +36,7 @@ Built for Linux VPS / remote servers *(also works locally in a browser via `agy 
 
 ## Why Cache Drops (and Why Warming Pays Off)
 
-Gemini 4 guarantees a **~5-minute** implicit prompt-cache TTL (often lasts up to ~10 minutes, but never guaranteed). On 150K–300K+ token sessions, a single cold miss burns a huge chunk of your quota.
+Gemini's implicit prompt cache has **no guaranteed TTL** (best-effort — often survives ~5–10 minutes in practice, so `4m 50s` is a safe default). On 150K–300K+ token sessions, a single cold miss burns a huge chunk of your quota.
 
 **What invalidates the cache mid-session:**
 - Idle gap past the TTL (>5 min)

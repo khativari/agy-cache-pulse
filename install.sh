@@ -11,6 +11,9 @@ install -m 0755 "$ROOT_DIR/bin/agy-hub-run" /usr/local/bin/agy-hub-run
 install -m 0755 "$ROOT_DIR/bin/agy-pulse-server" /usr/local/bin/agy-pulse-server
 install -m 0644 "$ROOT_DIR/web/agy-cache-pulse.js" "$SHARE_DIR/agy-cache-pulse.js"
 install -m 0644 "$ROOT_DIR/web/authguard.js" "$SHARE_DIR/authguard.js"
+install -m 0644 "$ROOT_DIR/web/manifest.webmanifest" "$SHARE_DIR/manifest.webmanifest"
+install -m 0644 "$ROOT_DIR/web/pwa-icon-192.png" "$SHARE_DIR/pwa-icon-192.png"
+install -m 0644 "$ROOT_DIR/web/pwa-icon-512.png" "$SHARE_DIR/pwa-icon-512.png"
 install -m 0755 "$ROOT_DIR/hooks/ctx_meter.py" "$SHARE_DIR/ctx_meter.py"
 
 cat <<'EOF'

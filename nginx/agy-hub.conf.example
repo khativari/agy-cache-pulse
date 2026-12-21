@@ -34,6 +34,28 @@ server {
         limit_except GET HEAD { deny all; }
     }
 
+    # Standalone PWA manifest & icons (removes browser address bar on Android/Desktop)
+    location = /manifest.webmanifest {
+        alias /usr/local/share/agy-cache-pulse/manifest.webmanifest;
+        default_type application/manifest+json;
+        add_header Cache-Control "public, max-age=3600" always;
+        limit_except GET HEAD { deny all; }
+    }
+
+    location = /pwa-icon-192.png {
+        alias /usr/local/share/agy-cache-pulse/pwa-icon-192.png;
+        default_type image/png;
+        add_header Cache-Control "public, max-age=86400" always;
+        limit_except GET HEAD { deny all; }
+    }
+
+    location = /pwa-icon-512.png {
+        alias /usr/local/share/agy-cache-pulse/pwa-icon-512.png;
+        default_type image/png;
+        add_header Cache-Control "public, max-age=86400" always;
+        limit_except GET HEAD { deny all; }
+    }
+
     location = /__agy_csrf.js {
         limit_except GET HEAD { deny all; }
         proxy_pass http://127.0.0.1:4401;
@@ -59,7 +81,7 @@ server {
     }
 
     location ^~ /pulse/ {
-        limit_except GET HEAD { deny all; }
+        limit_except GET HEAD POST { deny all; }
         proxy_pass http://127.0.0.1:4401;
         proxy_http_version 1.1;
         proxy_set_header Host 127.0.0.1:4401;
@@ -84,7 +106,7 @@ server {
         # Inject session token before main.js and UI scripts before </body>
         proxy_set_header Accept-Encoding "";
         sub_filter_once on;
-        sub_filter '<meta charset="UTF-8" />' '<script src="/__agy_csrf.js"></script><meta charset="UTF-8" />';
+        sub_filter '<meta charset="UTF-8" />' '<script src="/__agy_csrf.js"></script><meta charset="UTF-8" /><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" /><meta name="theme-color" content="#39393b" /><link rel="apple-touch-icon" href="/pwa-icon-192.png" />';
         sub_filter '</body>' '<script src="/__authguard.js" defer></script><script src="/__agy_pulse.js" defer></script></body>';
     }
 }

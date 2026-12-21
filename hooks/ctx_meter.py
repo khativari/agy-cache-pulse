@@ -269,7 +269,7 @@ def evaluate(payload: dict) -> dict:
     if state_dirty:
         save_state(st_path, state)
 
-    return make_notice("\n".join(lines))
+    return make_notice("  \n".join(lines))
 
 
 def main() -> int:

@@ -39,7 +39,7 @@
         settings: 'Настройки',
         interval: 'Интервал',
         intervalHint:
-          'Гарантированный TTL implicit-кэша Gemini — 5 минут (по умолчанию 4м 50с с запасом).\nОпытным путём кэш часто держится до ~10 минут — увеличение интервала на ваш страх и риск.',
+          'У implicit-кэша Gemini нет гарантированного TTL (best-effort; 4м 50с — безопасный дефолт).\nНа практике кэш часто держится до ~10 минут — увеличение интервала на ваш страх и риск.',
         minUnit: 'м',
         secUnit: 'с',
         minLabel: 'Минуты',
@@ -80,7 +80,7 @@
         settings: 'Settings',
         interval: 'Interval',
         intervalHint:
-          'Gemini guarantees a 5-minute implicit cache TTL (default 4m 50s for safety).\nIn practice, the cache often survives up to ~10 minutes — increase at your own risk.',
+          'Gemini implicit cache has no guaranteed TTL (best-effort; default 4m 50s for safety).\nIn practice, it often survives up to ~10 minutes — increase at your own risk.',
         minUnit: 'm',
         secUnit: 's',
         minLabel: 'Minutes',
@@ -439,6 +439,23 @@
     st.statusNote = T.sending;
     render();
     try {
+      // Cross-tab / cross-device mutex: only one open browser/PWA claims an auto-tick
+      if (!manual && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
+        try {
+          const resp = await fetch(`/pulse/${key}/claim`, { method: 'POST', credentials: 'same-origin' });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.claimed === false) {
+              st.lastActivityMs = Date.now();
+              st.expired = false;
+              st.statusNote = '';
+              persistState(key, st);
+              setTimeout(() => pollServerPulse(true), 3000);
+              return false;
+            }
+          }
+        } catch {}
+      }
       ownSendGuardUntil = Date.now() + 2500;
       setComposerText(composer, prompt);
       await new Promise((r) => setTimeout(r, 150));
@@ -797,7 +814,7 @@
 
   const INPUT_CLS =
     'w-7 py-0.5 text-center text-compact bg-transparent text-foreground border-0 outline-none tabular-nums';
-  const $intMin = el('input', { id: 'acp-int-min', className: INPUT_CLS, type: 'number', inputmode: 'numeric', min: 0, max: 30, step: 1, 'aria-label': T.minLabel });
+  const $intMin = el('input', { id: 'acp-int-min', className: INPUT_CLS, type: 'number', inputmode: 'numeric', min: 0, max: 10, step: 1, 'aria-label': T.minLabel });
   const $intSec = el('input', { id: 'acp-int-sec', className: INPUT_CLS, type: 'number', inputmode: 'numeric', min: 0, max: 59, step: 5, 'aria-label': T.secLabel });
   const $max = el('input', { id: 'acp-max', className: INPUT_CLS, type: 'number', inputmode: 'numeric', min: 1, max: 20, step: 1 });
   const $minCtx = el('input', {
@@ -852,9 +869,9 @@
   });
 
   function onIntervalChange() {
-    const m = Math.max(0, Math.min(30, parseInt($intMin.value, 10) || 0));
+    const m = Math.max(0, Math.min(10, parseInt($intMin.value, 10) || 0));
     const s = Math.max(0, Math.min(59, parseInt($intSec.value, 10) || 0));
-    cfg.intervalSec = Math.max(60, Math.min(1800, m * 60 + s));
+    cfg.intervalSec = Math.max(60, Math.min(600, m * 60 + s));
     syncIntervalInputs();
     saveJson(CFG_KEY, cfg);
     render();
@@ -917,14 +934,25 @@
     );
   }
 
+  const $intWarn = el('span', {
+    id: 'acp-int-warn',
+    className: 'text-xs leading-none select-none cursor-help',
+    style: { color: '#e2b93b', display: 'none' },
+    title: IS_RU
+      ? 'Больше 5 мин: у implicit-кэша нет гарантированного TTL, выше риск сброса'
+      : 'Over 5 min: implicit cache has no guaranteed TTL, higher risk of miss',
+    text: '⚠️',
+  });
+
   const $settings = el('div', { className: 'acp-settings-box flex-col gap-2 px-2 py-2 text-compact text-secondary-foreground' }, [
     el('div', { className: 'flex items-center justify-between gap-2' }, [
       el('span', { className: 'inline-flex items-center gap-1' }, [
         el('label', { for: 'acp-int-min', text: T.interval }),
         makeInfoBtn(T.intervalHint),
+        $intWarn,
       ]),
       el('span', { className: 'inline-flex items-center gap-1' }, [
-        makeStepper($intMin, 1, 0, 30, onIntervalChange),
+        makeStepper($intMin, 1, 0, 10, onIntervalChange),
         el('span', { className: 'opacity-70', text: T.minUnit }),
         makeStepper($intSec, 5, 0, 55, onIntervalChange),
         el('span', { className: 'opacity-70', text: T.secUnit }),
@@ -983,9 +1011,11 @@
   document.body.appendChild($pop);
 
   function syncIntervalInputs() {
-    const total = Math.max(60, Math.min(1800, Math.round(cfg.intervalSec || 290)));
+    const total = Math.max(60, Math.min(600, Math.round(cfg.intervalSec || 290)));
+    cfg.intervalSec = total;
     $intMin.value = String(Math.floor(total / 60));
     $intSec.value = String(total % 60);
+    $intWarn.style.display = total > 300 ? 'inline-flex' : 'none';
   }
   syncIntervalInputs();
   syncMinCtxInput();
@@ -1228,7 +1258,7 @@
       $statNote.style.display = 'none';
     }
 
-    const HARD_EXPIRY_SEC = Math.max(600, cfg.intervalSec + 60); // 10 min total
+    const HARD_EXPIRY_SEC = 600; // hard 10 min total cap
     const isOvertime = elapsedSec >= cfg.intervalSec && elapsedSec < HARD_EXPIRY_SEC;
     const isHardExpired = elapsedSec >= HARD_EXPIRY_SEC;
     const overSec = Math.max(0, Math.floor(elapsedSec - cfg.intervalSec));
