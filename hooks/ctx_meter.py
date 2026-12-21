@@ -29,6 +29,7 @@ LANG = os.environ.get("AGY_CTX_LANG", "en").lower()
 IS_RU = LANG.startswith("ru")
 
 MANUAL_TRIGGERS = {"ctx", "!ctx", "/ctx"}
+SILENT_COMMANDS = {"/compact", "compact"}
 THRESHOLD_PCT = 75.0
 RESET_PCT = 70.0
 
@@ -68,10 +69,16 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
     prev_cache: int | None = None
     last: dict | None = None
     last_user_step: int | None = None
+    compacted_after_last = False
+    compacted_between = False
     try:
         with path.open("r", encoding="utf-8", errors="replace") as f:
             for line in f:
-                if '"PLANNER_RESPONSE"' not in line and '"USER_INPUT"' not in line:
+                if (
+                    '"PLANNER_RESPONSE"' not in line
+                    and '"USER_INPUT"' not in line
+                    and '"CHECKPOINT"' not in line
+                ):
                     continue
                 try:
                     obj = json.loads(line)
@@ -82,9 +89,13 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
                     step = obj.get("step_index")
                     if step is not None:
                         last_user_step = int(step)
+                elif kind == "CHECKPOINT":
+                    compacted_after_last = True
                 elif kind == "PLANNER_RESPONSE" and "input_tokens" in obj:
                     if last is not None:
                         prev_cache = int(last.get("cache_read_tokens") or 0)
+                    compacted_between = compacted_after_last
+                    compacted_after_last = False
                     last = obj
     except OSError:
         return None, None
@@ -100,6 +111,8 @@ def read_transcript_info(transcript_path: str) -> tuple[dict | None, int | None]
             "input_tokens": inp,
             "cache_read_tokens": cache,
             "prev_cache": prev_cache,
+            "compacted_after_last": compacted_after_last,
+            "compacted_between": compacted_between,
             "model": model,
         },
         last_user_step,
@@ -175,6 +188,8 @@ def evaluate(payload: dict) -> dict:
         return {}
 
     user_input = normalize_command(str(payload.get("lastUserInput") or ""))
+    if user_input in SILENT_COMMANDS:
+        return {}
     st_path = state_file(payload)
     state = load_state(st_path)
     usage, last_user_step = read_transcript_info(str(payload.get("transcriptPath") or ""))
@@ -191,6 +206,19 @@ def evaluate(payload: dict) -> dict:
             msg = "✦ **Контекст:** первый ход сессии." if IS_RU else "✦ **Context:** first turn of session."
             return manual_reply(msg)
         return {}
+
+    if usage.get("compacted_after_last"):
+        msg = (
+            "✦ Контекст сжат (`/compact`) — актуальный объём после этого хода"
+            if IS_RU
+            else "✦ Context compacted (`/compact`) — updated size after this turn"
+        )
+        if is_manual:
+            if last_user_step is not None:
+                state["last_cmd_step"] = last_user_step
+                save_state(st_path, state)
+            return manual_reply(msg)
+        return make_notice(msg)
 
     model = usage["model"] or str(payload.get("modelName") or "")
     limit = context_limit(model)
@@ -212,11 +240,16 @@ def evaluate(payload: dict) -> dict:
     state_dirty = False
     lines = [f"✦ {fmt_k(used)} / {fmt_k(limit)} ({pct:.0f}%) · {cache_lbl} {cache_pct}%"]
 
-    # Cache drop alert: only when previous turn already had a warm cache (>=10K),
-    # so turn 1 never triggers a false alarm regardless of system prompt size.
+    # Cache drop alert: only when previous turn already had a warm cache (>=10K)
+    # and no /compact CHECKPOINT occurred between turns.
     prev_cache = usage.get("prev_cache")
     cur_cache = usage["cache_read_tokens"]
-    if prev_cache is not None and prev_cache >= 10_000 and (cur_cache == 0 or cur_cache < prev_cache * 0.5):
+    if (
+        not usage.get("compacted_between")
+        and prev_cache is not None
+        and prev_cache >= 10_000
+        and (cur_cache == 0 or cur_cache < prev_cache * 0.5)
+    ):
         lines.append(f"⚠️ cache drop {fmt_k(prev_cache)}→{fmt_k(cur_cache)}")
 
     notified = bool(state.get("notified_75"))

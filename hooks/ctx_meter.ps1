@@ -36,6 +36,14 @@ if ([int]($payload.invocationNum) -ne 0) {
 
 $isRu = ($env:AGY_CTX_LANG -and $env:AGY_CTX_LANG.ToLower().StartsWith("ru"))
 
+$userText = [string]$payload.lastUserInput
+if ($userText -match '<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>') { $userText = $Matches[1] }
+$firstLine = ($userText -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -First 1)
+if ($firstLine -and ($firstLine.ToLower() -in @("/compact", "compact"))) {
+    Write-Output "{}"
+    exit 0
+}
+
 function Get-ContextLimit([string]$model) {
     $low = if ($model) { $model.ToLower() } else { "" }
     if ($low -match "gemini-4-(neon|carbon|hydrogen|argon)") { return 512000 }
@@ -58,14 +66,20 @@ if (-not $tpath -or -not (Test-Path -LiteralPath $tpath)) {
 
 $prevCache = $null
 $last = $null
+$compactedAfterLast = $false
+$compactedBetween = $false
 foreach ($line in [System.IO.File]::ReadLines($tpath, [System.Text.Encoding]::UTF8)) {
-    if ($line -notlike '*"PLANNER_RESPONSE"*') { continue }
+    if ($line -notlike '*"PLANNER_RESPONSE"*' -and $line -notlike '*"CHECKPOINT"*') { continue }
     try {
         $obj = $line | ConvertFrom-Json
-        if ($obj.type -eq "PLANNER_RESPONSE" -and $null -ne $obj.input_tokens) {
+        if ($obj.type -eq "CHECKPOINT") {
+            $compactedAfterLast = $true
+        } elseif ($obj.type -eq "PLANNER_RESPONSE" -and $null -ne $obj.input_tokens) {
             if ($null -ne $last) {
                 $prevCache = [int]($last.cache_read_tokens)
             }
+            $compactedBetween = $compactedAfterLast
+            $compactedAfterLast = $false
             $last = $obj
         }
     } catch {}
@@ -76,20 +90,25 @@ if ($null -eq $last) {
     exit 0
 }
 
-$inp = [int]($last.input_tokens)
-$cache = [int]($last.cache_read_tokens)
-$used = $inp + $cache
-$model = if ($last.model) { [string]$last.model } else { [string]$payload.modelName }
-$limit = Get-ContextLimit $model
-$pct = if ($limit -gt 0) { [Math]::Round(($used / [double]$limit) * 100.0) } else { 0 }
-$cachePct = if ($used -gt 0) { [Math]::Round(($cache / [double]$used) * 100.0) } else { 0 }
-$cacheLbl = if ($isRu) { "кэш" } else { "cache" }
-
 $lines = New-Object System.Collections.Generic.List[string]
-$lines.Add("✦ $(Format-K $used) / $(Format-K $limit) ($pct%) · $cacheLbl $cachePct%")
+if ($compactedAfterLast) {
+    $msg = if ($isRu) { "✦ Контекст сжат (`/compact`) — актуальный объём после этого хода" } else { "✦ Context compacted (`/compact`) — updated size after this turn" }
+    $lines.Add($msg)
+} else {
+    $inp = [int]($last.input_tokens)
+    $cache = [int]($last.cache_read_tokens)
+    $used = $inp + $cache
+    $model = if ($last.model) { [string]$last.model } else { [string]$payload.modelName }
+    $limit = Get-ContextLimit $model
+    $pct = if ($limit -gt 0) { [Math]::Round(($used / [double]$limit) * 100.0) } else { 0 }
+    $cachePct = if ($used -gt 0) { [Math]::Round(($cache / [double]$used) * 100.0) } else { 0 }
+    $cacheLbl = if ($isRu) { "кэш" } else { "cache" }
 
-if ($null -ne $prevCache -and $prevCache -ge 10000 -and ($cache -eq 0 -or $cache -lt ($prevCache * 0.5))) {
-    $lines.Add("⚠️ cache drop $(Format-K $prevCache)→$(Format-K $cache)")
+    $lines.Add("✦ $(Format-K $used) / $(Format-K $limit) ($pct%) · $cacheLbl $cachePct%")
+
+    if (-not $compactedBetween -and $null -ne $prevCache -and $prevCache -ge 10000 -and ($cache -eq 0 -or $cache -lt ($prevCache * 0.5))) {
+        $lines.Add("⚠️ cache drop $(Format-K $prevCache)→$(Format-K $cache)")
+    }
 }
 
 $md = ($lines -join "`n")
