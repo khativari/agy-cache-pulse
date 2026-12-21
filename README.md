@@ -22,16 +22,15 @@ Built for Linux VPS / remote servers *(also works locally in a browser via `agy 
 
 ## What You Get
 
-- **Countdown badge in the chat header** (top-right, next to `⋮`):
-  - Live cache TTL synced with real server-side `transcript.jsonl` (`>1:30` default → `≤1:30` amber → `<40s` coral → `+0:01…` overtime up to 10m → `expired`).
-  - Native dropdown on desktop (`≥768px`) and bottom sheet on mobile (`<768px`) using Antigravity's own Tailwind classes and theme accent color.
-  - Smart `AUTO` warmer (on by default in new chats, starts above **80K** tokens so throwaway chats aren't warmed; pauses while you type or the agent runs; never warms already-expired sessions).
-- **0-token status line above every agent reply:**
+- **Cache timer in the top-right corner** — click it to open settings (`AUTO` / `OFF`, manual warm, interval, max ticks, min context).
+- **Context usage & cache hit above every agent reply** (0 tokens added, never breaks the cache):
   ```text
   ✦ 220K / 512K (43%) · cache 99%
   ```
-  - Alerts on unexpected `⚠️ cache drop`, handles `/compact` cleanly, supports `/ctx` on demand and a one-time 75% context reminder.
-  - Uses UI-only `metadata.user_markdown` (**0 tokens added**, **never breaks the cache**) and toggles on/off live from the header menu.
+
+<p align="left">
+  <img alt="AGY Cache Pulse Demo" src="./assets/demo.webp" width="860">
+</p>
 
 ---
 
@@ -42,7 +41,7 @@ Gemini 4 guarantees a **~5-minute** implicit prompt-cache TTL (often lasts up to
 **What invalidates the cache mid-session:**
 - Idle gap past the TTL (>5 min)
 - Changing **reasoning effort** (`low` / `medium` / `high`) or switching models
-- Switching execution mode (Turbo / Request / Plan)
+- Switching permission/execution mode (Turbo / Request)
 - Editing system instructions (`AGENTS.md`, skills, MCP config)
 - Running a second `agy` process against the same conversation
 - Occasional server-side replica hopping on Google's side *(cannot be prevented client-side)*

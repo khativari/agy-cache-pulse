@@ -250,7 +250,7 @@ def evaluate(payload: dict) -> dict:
         and prev_cache >= 10_000
         and (cur_cache == 0 or cur_cache < prev_cache * 0.5)
     ):
-        lines.append(f"⚠️ cache drop {fmt_k(prev_cache)}→{fmt_k(cur_cache)}")
+        lines.append(f"⚠️ cache drop {fmt_k(prev_cache)} → {fmt_k(cur_cache)}")
 
     notified = bool(state.get("notified_75"))
     if pct < RESET_PCT and notified:
