@@ -3,9 +3,10 @@
 
 Designed to sit behind a reverse proxy with authentication (Basic Auth,
 Authelia, Authentik, Cloudflare Access, Tailscale, etc.):
-- GET /pulse/<uuid>   -> JSON cache age + context metrics from transcript.jsonl
-- GET /__agy_csrf.js  -> injects sessionToken into window.__APP_CONFIG__.csrfToken
-- GET /__agy_health   -> JSON {"ok": true, "token_ready": bool, "token_id": str}
+- GET /pulse/<uuid>     -> JSON cache age + context metrics from transcript.jsonl
+- GET /__agy_csrf.js    -> injects sessionToken into window.__APP_CONFIG__.csrfToken
+- GET /__agy_health     -> JSON {"ok": true, "token_ready": bool, "token_id": str}
+- GET/POST /__agy_ctx_meter -> reads/toggles ~/.gemini/config/ctx-meter-off
 """
 
 from __future__ import annotations

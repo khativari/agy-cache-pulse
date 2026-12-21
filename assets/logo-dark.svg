@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 436 96" width="436" height="96" fill="none">
+  <defs>
+    <clipPath id="gd_clip">
+      <path d="M50 28.5 C51.1 28.5 51.8 30.2 52.7 33.0 C54.9 39.8 59.2 44.1 66.0 46.3 C68.8 47.2 70.5 47.9 70.5 49.0 C70.5 50.1 68.8 50.8 66.0 51.7 C59.2 53.9 54.9 58.2 52.7 65.0 C51.8 67.8 51.1 69.5 50.0 69.5 C48.9 69.5 48.2 67.8 47.3 65.0 C45.1 58.2 40.8 53.9 34.0 51.7 C31.2 50.8 29.5 50.1 29.5 49.0 C29.5 47.9 31.2 47.2 34.0 46.3 C40.8 44.1 45.1 39.8 47.3 33.0 C48.2 30.2 48.9 28.5 50 28.5 Z"/>
+    </clipPath>
+    <!-- 4-corner Google Gemini radial color mesh -->
+    <radialGradient id="gd_red" cx="50" cy="28" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA4335"/>
+      <stop offset="55%" stop-color="#EA4335" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#EA4335" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gd_yel" cx="29" cy="49" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBC04"/>
+      <stop offset="55%" stop-color="#FBBC04" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gd_grn" cx="50" cy="70" r="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34A853"/>
+      <stop offset="55%" stop-color="#34A853" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#34A853" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gd_arc" x1="20" y1="18" x2="136" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA4335"/>
+      <stop offset="32%" stop-color="#4285F4"/>
+      <stop offset="72%" stop-color="#34A853"/>
+      <stop offset="100%" stop-color="#FBBC04"/>
+    </linearGradient>
+  </defs>
+  <!-- Background timer track -->
+  <circle cx="50" cy="49" r="29" fill="none" stroke="rgba(230,237,243,0.14)" stroke-width="3.4"/>
+  <!-- Unclosed countdown timer arc (~300 deg) -->
+  <path d="M50 20 A29 29 0 1 1 25 63" fill="none" stroke="url(#gd_arc)" stroke-width="3.6" stroke-linecap="round"/>
+  <!-- 4-color rounded-tip Gemini sparkle -->
+  <g clip-path="url(#gd_clip)">
+    <rect x="28" y="27" width="44" height="44" fill="#3186FF"/>
+    <rect x="28" y="27" width="44" height="44" fill="url(#gd_red)"/>
+    <rect x="28" y="27" width="44" height="44" fill="url(#gd_yel)"/>
+    <rect x="28" y="27" width="44" height="44" fill="url(#gd_grn)"/>
+  </g>
+  <!-- Compact ECG pulse wave -->
+  <path d="M84 49 H96 L103 34 L111 64 L118 43 L123 49 H134" fill="none" stroke="url(#gd_arc)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="134" cy="49" r="3" fill="#FBBC04"/>
+  <!-- Wordmark -->
+  <text x="152" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="600" fill="#E6EDF3" letter-spacing="-0.4">AGY Cache Pulse</text>
+  <text x="152" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" fill="#E6EDF3" opacity="0.62">Prompt-cache TTL timer &amp; 0-token turn meter</text>
+</svg>

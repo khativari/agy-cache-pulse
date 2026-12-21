@@ -1,4 +1,10 @@
-# AGY Cache Pulse
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo-light.svg">
+    <img alt="AGY Cache Pulse" src="./assets/logo-dark.svg" width="436">
+  </picture>
+</p>
 
 Two tools in one lightweight package for **Google Antigravity** (Python stdlib, zero dependencies):
 
@@ -36,16 +42,16 @@ Things that **don't** work cleanly:
   - `4:50 – 10:00` (overtime grey zone) — coral count-up (`+0:01`, `+1:25`…) so you know how far past the 5m guarantee you are
   - `≥ 10:00` — muted `expired` (when `AUTO` is `OFF`, header shows muted `AGY Cache Pulse` while real TTL keeps ticking inside the menu)
 - **Real server-side sync (`/pulse/<uuid>`):** reads `transcript.jsonl` on the host to show exact cache age, context usage (`220K / 512K (43%)`), and cache hit rate (`99%`).
-- **Smart auto-warmer (`AUTO` / `OFF`):** enabled by default for new chats (`AUTO in new chats`), starts warming only once context crosses **80K** (`81,920` tokens, configurable as `80` or `80000`) to avoid wasting pings on quick throwaway chats. Pauses automatically when you have a draft or the agent is busy, and ignores voice dictation controls.
+- **Smart auto-warmer (`AUTO` / `OFF`):** enabled by default for new chats (`AUTO in new chats`), starts warming only once context crosses **80K** (`81,920` tokens, configurable as `80` or `80000`) to avoid wasting pings on quick throwaway chats. Pauses automatically when you have a draft or the agent is busy, ignores voice dictation controls, and never auto-warms already-expired sessions.
+- **Optional 0-token turn meter above every agent reply (`hooks/ctx_meter.py`):** a `PreInvocation` hook that displays a compact line directly above each agent response — e.g. `→ 220K / 512K (43%) · cache 99%` (plus `⚠️ cache drop` if cache drops >50% from the previous turn). Uses UI-only `metadata.user_markdown` (**0 tokens added**, **never breaks the cache**) and can be toggled on/off live from the Pulse settings menu.
+- **Automatic `#t=<token>` login after reboots:** `agy-hub-run` exchanges the bootstrap token once on startup and injects `sessionToken` behind your reverse proxy auth — no manual `#t=` URL pasting after server restarts.
+- **Auto i18n:** automatically switches between English and Russian based on `navigator.language`.
 
 ### Why `AUTO` + `80K` + `4 ticks` Pays Off (The Math)
 With Gemini's 90% implicit cache discount (`cached_read = 0.10×` uncached input):
 - **Cold miss on return:** you pay `1.00 × N` uncached tokens.
 - **4 keepalive ticks (20 min) + warm return:** you pay `5 × 0.10 × N + ~1.2K ≈ 0.50 × N` — **~50% cheaper** than a single cold miss (and **70–80% cheaper** if you return after 1–2 ticks).
 - **Why 80K threshold (`80 × 1024 = 81,920`):** mathematically, warming breaks even at just ~3K tokens *if* you return, but throwaway 1-question chats (`20K–60K`) are often abandoned. Starting at `80K` ensures `AUTO` only protects real working sessions.
-- **Optional 0-token turn meter above every agent reply (`hooks/ctx_meter.py`):** a `PreInvocation` hook that displays a compact line directly above each agent response — e.g. `→ 220K / 512K (43%) · cache 99%` — so you can see context usage and cache hit rate at a glance. Uses UI-only `metadata.user_markdown` (**0 tokens added**, **never breaks the cache**) and can be toggled on/off live from the Pulse settings menu.
-- **Automatic `#t=<token>` login after reboots:** `agy-hub-run` exchanges the bootstrap token once on startup and injects `sessionToken` behind your reverse proxy auth — no manual `#t=` URL pasting after server restarts.
-- **Auto i18n:** automatically switches between English and Russian based on `navigator.language`.
 
 ---
 
@@ -59,8 +65,9 @@ Reverse Proxy (sub_filter / script injection)
    ├── /                  ──► 127.0.0.1:4400  agy-hub-run (agy --hub)
    ├── /pulse/<uuid>      ──► 127.0.0.1:4401  agy-pulse-server (Python stdlib, ~20 MB RAM)
    ├── /__agy_csrf.js     ──► 127.0.0.1:4401  (injects local sessionToken after proxy auth)
+   ├── /__agy_health      ──► 127.0.0.1:4401  (token rotation & session check for authguard)
    ├── /__agy_ctx_meter   ──► 127.0.0.1:4401  (toggles ~/.gemini/config/ctx-meter-off)
-   └── /__agy_pulse.js    ──► static JS injected before </body>
+   └── /__agy_pulse.js, /__authguard.js ──► static JS injected before </body>
 ```
 
 ---
@@ -71,6 +78,7 @@ Reverse Proxy (sub_filter / script injection)
 Works in Antigravity IDE, CLI, `remote-control`, and `agy --hub` (Python 3 stdlib, zero external packages; for Windows zero-dependency PowerShell see [README.windows.md](./README.windows.md), for macOS see [README.macos.md](./README.macos.md)):
 
 ```bash
+mkdir -p ~/.gemini/config
 curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hooks/ctx_meter.py \
   -o ~/.gemini/config/ctx_meter.py
 ```
@@ -82,6 +90,7 @@ Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (`"command": "pyth
 ```
 
 - Adds **0 tokens** to the model prompt and **never breaks the prompt cache** (`metadata.user_markdown`).
+- Automatically appends `⚠️ cache drop` if cache read drops >50% from the previous turn (never false-alarms on turn 1).
 - Supports `/ctx` on demand, one-time 75% context reminder, and `AGY_CTX_LANG=en|ru`.
 
 ---
@@ -144,7 +153,9 @@ Add the `PreInvocation` entry from `hooks/hooks.json.example` to `~/.gemini/conf
 | `AGY_HUB_STATE_DIR` | `~/.local/state/agy-hub` | `agy-hub-run` |
 | `AGY_PULSE_HOST` / `AGY_PULSE_PORT` | `127.0.0.1` / `4401` | `agy-pulse-server` |
 | `AGY_BRAIN_DIR` | `~/.gemini/antigravity-cli/brain` | `agy-pulse-server` |
-| `AGY_CTX_LANG` | `en` (`en` \| `ru`) | `ctx_meter.py` |
+| `AGY_HUB_TOKEN_FILE` | `~/.local/state/agy-hub/session.token` | `agy-pulse-server` |
+| `AGY_CTX_OFF_FILE` | `~/.gemini/config/ctx-meter-off` | `agy-pulse-server`, `ctx_meter.{py,ps1}` |
+| `AGY_CTX_LANG` | `en` (`en` \| `ru`) | `ctx_meter.{py,ps1}` |
 
 ---
 
