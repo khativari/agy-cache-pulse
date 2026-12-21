@@ -3,8 +3,18 @@
 # Adds ZERO tokens to model context and never breaks the prompt cache (`metadata.user_markdown`).
 
 $ErrorActionPreference = "SilentlyContinue"
-[Console]::InputEncoding  = [System.Text.Encoding]::UTF8
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding  = $utf8NoBom
+[Console]::OutputEncoding = $utf8NoBom
+
+function Decode-U8([string]$b64) {
+    return [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))
+}
+
+$STAR  = [string][char]0x2726
+$DOT   = [string][char]0x00B7
+$ARROW = [string][char]0x2192
+$WARN  = ([string][char]0x26A0) + ([string][char]0xFE0F)
 
 $offFile = if ($env:AGY_CTX_OFF_FILE) { $env:AGY_CTX_OFF_FILE } else { Join-Path $env:USERPROFILE ".gemini\config\ctx-meter-off" }
 if (Test-Path -LiteralPath $offFile) {
@@ -92,7 +102,11 @@ if ($null -eq $last) {
 
 $lines = New-Object System.Collections.Generic.List[string]
 if ($compactedAfterLast) {
-    $msg = if ($isRu) { "✦ Контекст сжат (`/compact`) — актуальный объём после этого хода" } else { "✦ Context compacted (`/compact`) — updated size after this turn" }
+    $msg = if ($isRu) {
+        "$STAR $(Decode-U8 '0JrQvtC90YLQtdC60YHRgiDRgdC20LDRgiAoYC9jb21wYWN0YCkg4oCUINCw0LrRgtGD0LDQu9GM0L3Ri9C5INC+0LHRitGR0Lwg0L/QvtGB0LvQtSDRjdGC0L7Qs9C+INGF0L7QtNCw')"
+    } else {
+        "$STAR Context compacted (``/compact``) - updated size after this turn"
+    }
     $lines.Add($msg)
 } else {
     $inp = [int]($last.input_tokens)
@@ -102,12 +116,12 @@ if ($compactedAfterLast) {
     $limit = Get-ContextLimit $model
     $pct = if ($limit -gt 0) { [Math]::Round(($used / [double]$limit) * 100.0) } else { 0 }
     $cachePct = if ($used -gt 0) { [Math]::Round(($cache / [double]$used) * 100.0) } else { 0 }
-    $cacheLbl = if ($isRu) { "кэш" } else { "cache" }
+    $cacheLbl = if ($isRu) { Decode-U8 '0LrRjdGI' } else { "cache" }
 
-    $lines.Add("✦ $(Format-K $used) / $(Format-K $limit) ($pct%) · $cacheLbl $cachePct%")
+    $lines.Add("$STAR $(Format-K $used) / $(Format-K $limit) ($pct%) $DOT $cacheLbl $cachePct%")
 
     if (-not $compactedBetween -and $null -ne $prevCache -and $prevCache -ge 10000 -and ($cache -eq 0 -or $cache -lt ($prevCache * 0.5))) {
-        $lines.Add("⚠️ cache drop $(Format-K $prevCache)→$(Format-K $cache)")
+        $lines.Add("$WARN cache drop $(Format-K $prevCache)$ARROW$(Format-K $cache)")
     }
 }
 

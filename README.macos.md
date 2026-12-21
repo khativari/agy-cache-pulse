@@ -7,7 +7,7 @@ The main [README.md](./README.md) targets **Linux (Ubuntu 26.04 LTS)**. On **mac
 - `python3` requires Xcode Command Line Tools on a fresh Mac (`xcode-select --install`); most macOS developer setups already have it.
 
 ## Option A: 0-Token Turn Meter (`hooks/ctx_meter.py`)
-Works identically to Linux — zero code changes:
+Works identically to Linux in Web UI (`agy --hub`, Remote Control) and Antigravity Desktop/IDE — zero code changes *(note: the terminal TUI runs the hook, but does not currently render `metadata.user_markdown` lines in the terminal window)*:
 
 ```zsh
 mkdir -p ~/.gemini/config
@@ -18,17 +18,12 @@ curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hook
 Add to `~/.gemini/config/hooks.json`:
 ```json
 {
-  "hooks": {
+  "agy-ctx-meter": {
     "PreInvocation": [
       {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 -I ~/.gemini/config/ctx_meter.py",
-            "timeout": 5
-          }
-        ]
+        "type": "command",
+        "command": "python3 -I $HOME/.gemini/config/ctx_meter.py",
+        "timeout": 5
       }
     ]
   }

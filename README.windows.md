@@ -13,20 +13,34 @@ Windows 10/11 ships with `powershell.exe` built in, so `hooks/ctx_meter.ps1` run
      -OutFile "$env:USERPROFILE\.gemini\config\ctx_meter.ps1"
    ```
 
-2. Add the `PreInvocation` hook to `%USERPROFILE%\.gemini\config\hooks.json`:
+2. Write `%USERPROFILE%\.gemini\config\hooks.json` (UTF-8 without BOM; Antigravity uses named hook groups with a flat `PreInvocation` array):
+   ```powershell
+   $q = [char]34
+   $p = Join-Path $env:USERPROFILE '.gemini\config\ctx_meter.ps1'
+   $h = Join-Path $env:USERPROFILE '.gemini\config\hooks.json'
+   $j = @{
+     'agy-ctx-meter' = @{
+       PreInvocation = @(
+         @{
+           type    = 'command'
+           command = ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File ' + $q + $p + $q)
+           timeout = 5
+         }
+       )
+     }
+   } | ConvertTo-Json -Depth 6
+   [IO.File]::WriteAllText($h, $j, [Text.UTF8Encoding]::new($false))
+   ```
+
+   Resulting `hooks.json` format:
    ```json
    {
-     "hooks": {
+     "agy-ctx-meter": {
        "PreInvocation": [
          {
-           "matcher": "",
-           "hooks": [
-             {
-               "type": "command",
-               "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\\.gemini\\config\\ctx_meter.ps1\"",
-               "timeout": 5
-             }
-           ]
+           "type": "command",
+           "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\<you>\\.gemini\\config\\ctx_meter.ps1\"",
+           "timeout": 5
          }
        ]
      }
@@ -37,6 +51,7 @@ Windows 10/11 ships with `powershell.exe` built in, so `hooks/ctx_meter.ps1` run
 
 - Toggle off anytime by creating an empty file `%USERPROFILE%\.gemini\config\ctx-meter-off`.
 - Set environment variable `AGY_CTX_LANG=ru` for Russian labels (default is `en`).
+- **TUI vs Web UI:** the terminal TUI (`agy.exe`) runs the hook cleanly, but does not currently render `metadata.user_markdown` lines in the terminal window. To see the `✦ ... · cache ...%` badge on Windows, use Antigravity Desktop/IDE, Remote Control, or run `agy.exe --hub` and open `http://localhost:4400` in your browser.
 
 ## Option B: Full Self-Hosted `agy --hub` Stack
 

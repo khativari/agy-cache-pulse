@@ -8,7 +8,7 @@
 
 Two tools in one lightweight package for **Google Antigravity** (Python stdlib, zero dependencies):
 
-1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py`) — works anywhere in 30 seconds (IDE, CLI, Remote Control, Hub):** displays `✦ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.**
+1. **Standalone 0-Token Turn Meter (`hooks/ctx_meter.py` / `hooks/ctx_meter.ps1`) — works in 30 seconds across Linux, macOS, and Windows (Web UI: `agy --hub`, Remote Control, and Desktop/IDE):** displays `✦ 220K / 512K (43%) · cache 99%` above every agent reply without adding tokens or breaking the prompt cache. **No VPS or Nginx required.** *(Terminal TUI does not render `metadata.user_markdown`.)*
 2. **Full Self-Hosted Web Hub (`agy --hub` + Nginx/Proxy):** native prompt-cache TTL countdown & auto-warmer injected directly into Antigravity's chat header (Desktop + Mobile/PWA, no Tampermonkey), synced with real server-side `transcript.jsonl`.
 
 > **Tested on:** Ubuntu `26.04 LTS` · `agy` CLI `1.6.1` / Server `2.42.0`.
@@ -75,7 +75,7 @@ Reverse Proxy (sub_filter / script injection)
 ## Quick Start
 
 ### Option A: Just the 0-Token Turn Meter (30 seconds, no VPS needed)
-Works in Antigravity IDE, CLI, `remote-control`, and `agy --hub` (Python 3 stdlib, zero external packages; for Windows zero-dependency PowerShell see [README.windows.md](./README.windows.md), for macOS see [README.macos.md](./README.macos.md)):
+Works in Antigravity Web UI (`agy --hub`, Remote Control) and Desktop/IDE (Python 3 stdlib, zero external packages; for Windows zero-dependency PowerShell see [README.windows.md](./README.windows.md), for macOS see [README.macos.md](./README.macos.md)). *Note: the terminal TUI (`agy`) executes the hook, but does not currently render `metadata.user_markdown` lines in the terminal window — open `agy --hub` in a browser or use Desktop/Remote Control to see them.*
 
 ```bash
 mkdir -p ~/.gemini/config
@@ -83,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/khativari/agy-cache-pulse/main/hook
   -o ~/.gemini/config/ctx_meter.py
 ```
 
-Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (`"command": "python3 -I ~/.gemini/config/ctx_meter.py"`). Above every agent reply you will immediately see:
+Add the `PreInvocation` hook to `~/.gemini/config/hooks.json` (see [`hooks/hooks.json.example`](./hooks/hooks.json.example), using `"command": "python3 -I $HOME/.gemini/config/ctx_meter.py"`). Above every agent reply you will immediately see:
 
 ```text
 ✦ 220K / 512K (43%) · cache 99%
